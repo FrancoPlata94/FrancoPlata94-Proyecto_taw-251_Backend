@@ -1,0 +1,35 @@
+# Levanta base de datos + backend con:  docker compose up --build
+# API:     http://localhost:3000        Swagger: http://localhost:3000/api/docs
+services:
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: root123
+      MARIADB_DATABASE: farmagest
+      MARIADB_USER: farma
+      MARIADB_PASSWORD: farma123
+    volumes:
+      - datos-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }   # espera a que la base esté lista
+    ports: ["3000:3000"]
+    environment:
+      DB_HOST: db
+      DB_USER: farma
+      DB_PASSWORD: farma123
+      DB_NAME: farmagest
+      JWT_SECRET: cambie-este-secreto-en-produccion
+      FRONTEND_URL: http://localhost:5173
+      SEED_PASSWORD: "Farmacia#2026"
+
+volumes:
+  datos-db:
