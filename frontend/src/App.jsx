@@ -1,6 +1,6 @@
 ﻿import { NavLink, Route, Routes, Navigate } from 'react-router-dom'
 import { useStore, ROLES, stockDe, dias } from './store'
-import Login from './pages/Login'
+import Portal from './Portal'
 import Dashboard from './pages/Dashboard'
 import Productos from './pages/Productos'
 import Inventario from './pages/Inventario'
@@ -29,7 +29,7 @@ const RUTAS = [
 
 export default function App() {
   const { user, logout, toast, s, listo, error, recargar } = useStore()
-  if (!user) return <><Login />{toast && <div className="toast">{toast}</div>}</>
+  if (!user) return <><Portal />{toast && <div className="toast">{toast}</div>}</>
 
   const permitidas = RUTAS.filter(r => r[2].includes(user.rol))
   const nAlertas = s.productos.filter(p => p.activo && stockDe(s, p.id) <= p.minimo).length +

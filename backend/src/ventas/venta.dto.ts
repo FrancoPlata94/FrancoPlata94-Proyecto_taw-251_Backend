@@ -1,5 +1,5 @@
-import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, Min, ValidateNested } from 'class-validator';
+﻿import { Type } from 'class-transformer';
+import { ArrayMinSize, IsArray, IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 
 export class ItemVentaDto {
   @IsInt() productoId: number;
@@ -12,4 +12,11 @@ export class CrearVentaDto {
   @IsOptional() @IsBoolean() reserva?: boolean;
   @IsArray() @ArrayMinSize(1, { message: 'La venta debe tener al menos un producto' })
   @ValidateNested({ each: true }) @Type(() => ItemVentaDto) items: ItemVentaDto[];
+}
+
+export class ReservaPublicaDto {
+  @IsString() @MinLength(2) @MaxLength(80) nombre: string;
+  @IsString() @MinLength(6) @MaxLength(30) telefono: string;
+  @IsInt() productoId: number;
+  @IsInt() @Min(1) @Max(10) cantidad: number;
 }

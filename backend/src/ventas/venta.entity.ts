@@ -1,4 +1,4 @@
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
+﻿import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
 import { Cliente } from '../clientes/cliente.entity';
 import { decimal } from '../common/utilidades';
 import { Producto } from '../productos/producto.entity';
@@ -15,6 +15,11 @@ export class Venta {
 
   @Column({ type: 'int', nullable: true }) clienteId: number | null;
   @ManyToOne(() => Cliente, { nullable: true }) @JoinColumn({ name: 'clienteId' }) cliente: Cliente | null;
+
+  // Para reservas públicas (cliente sin cuenta)
+  @Column({ type: 'varchar', length: 80, nullable: true }) clienteNombre: string | null;
+  @Column({ type: 'varchar', length: 30, nullable: true }) clienteTelefono: string | null;
+  @Column({ type: 'timestamp', nullable: true }) reservaExpira: Date | null;
 
   @OneToMany(() => DetalleVenta, d => d.venta, { cascade: true }) detalles: DetalleVenta[];
 }
