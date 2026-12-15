@@ -15,8 +15,12 @@ export class CrearVentaDto {
 }
 
 export class ReservaPublicaDto {
-  @IsString() @MinLength(2) @MaxLength(80) nombre: string;
-  @IsString() @MinLength(6) @MaxLength(30) telefono: string;
-  @IsInt() productoId: number;
-  @IsInt() @Min(1) @Max(10) cantidad: number;
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(80) nombre: string;
+  @IsOptional() @IsString() @MinLength(6) @MaxLength(30) telefono: string;
+  /** Compatibilidad con una sola reserva */
+  @IsOptional() @IsInt() productoId: number;
+  @IsOptional() @IsInt() @Min(1) @Max(10) cantidad: number;
+  /** Carrito: varias reservas en una sola orden */
+  @IsOptional() @IsArray() @ArrayMinSize(1, { message: 'El carrito está vacío' })
+  @ValidateNested({ each: true }) @Type(() => ItemVentaDto) items: ItemVentaDto[];
 }

@@ -38,31 +38,56 @@ export class VentasService {
     }));
   }
 
-  /** Reserva pública (cliente sin cuenta). No descuenta stock hasta que el personal la entregue. */
+  /** Reserva pública (cliente sin cuenta). Acepta un producto o un carrito completo. No descuenta stock hasta entregar. */
   async crearReservaPublica(dto: ReservaPublicaDto) {
-    const producto = await this.productos.findOneBy({ id: dto.productoId, activo: true });
-    if (!producto) throw new BadRequestException('El producto no existe o no está disponible');
-    if (dto.cantidad > 10) throw new BadRequestException('Máximo 10 unidades por reserva');
+    const nombre = dto.nombre?.trim();
+    const telefono = dto.telefono?.trim();
+    if (!nombre || nombre.length < 2) throw new BadRequestException('Ingresa tu nombre');
+    if (!telefono || telefono.length < 6) throw new BadRequestException('Ingresa un teléfono de contacto');
 
-    const stock = (await this.inventario.stockPorProducto()).get(producto.id) ?? 0;
-    if (dto.cantidad > stock) throw new BadRequestException('No hay stock suficiente para reservar esa cantidad');
+    const solicitados = dto.items?.length
+      ? dto.items
+      : dto.productoId ? [{ productoId: dto.productoId, cantidad: dto.cantidad ?? 1 }] : [];
+    if (!solicitados.length) throw new BadRequestException('Agrega al menos un producto al carrito');
 
-    const detalle = this.detalles.create({ productoId: producto.id, cantidad: dto.cantidad, precioUnitario: producto.precio });
+    // Unimos productos repetidos y validamos cantidades antes de tocar la base de datos
+    const cantidades = new Map<number, number>();
+    for (const item of solicitados) {
+      if (!Number.isInteger(item.productoId) || !Number.isInteger(item.cantidad) || item.cantidad < 1 || item.cantidad > 10)
+        throw new BadRequestException('Cada producto debe tener entre 1 y 10 unidades');
+      cantidades.set(item.productoId, (cantidades.get(item.productoId) ?? 0) + item.cantidad);
+    }
+    const pedido = [...cantidades.entries()];
+    if (pedido.some(([, cantidad]) => cantidad > 10)) throw new BadRequestException('Máximo 10 unidades por producto');
+
+    const ids = pedido.map(([id]) => id);
+    const productos = await this.productos.findBy({ id: In(ids), activo: true });
+    if (productos.length !== ids.length) throw new BadRequestException('Algún producto ya no está disponible');
+
+    const stock = await this.inventario.stockPorProducto();
+    const detalles = pedido.map(([productoId, cantidad]) => {
+      const producto = productos.find(p => p.id === productoId)!;
+      if (cantidad > (stock.get(productoId) ?? 0)) throw new BadRequestException(`No hay stock suficiente de ${producto.nombre}`);
+      return this.detalles.create({ productoId, cantidad, precioUnitario: producto.precio });
+    });
+
+    const expira = new Date(Date.now() + 2 * 60 * 60 * 1000); // 2 horas
     const venta = this.ventas.create({
       estado: 'Reservada',
-      total: detalle.cantidad * detalle.precioUnitario,
+      total: detalles.reduce((suma, d) => suma + d.cantidad * d.precioUnitario, 0),
       usuarioId: null,
       clienteId: null,
-      clienteNombre: dto.nombre.trim(),
-      clienteTelefono: dto.telefono.trim(),
-      reservaExpira: new Date(Date.now() + 2 * 60 * 60 * 1000), // 2 horas
-      detalles: [detalle],
+      clienteNombre: nombre,
+      clienteTelefono: telefono,
+      reservaExpira: expira,
+      detalles,
     });
     const guardada = await this.ventas.save(venta);
     return {
       id: guardada.id,
-      producto: producto.nombre,
-      cantidad: dto.cantidad,
+      producto: productos[0].nombre, // compatibilidad con el formato anterior
+      cantidad: detalles[0].cantidad,
+      items: detalles.map(d => ({ productoId: d.productoId, nombre: productos.find(p => p.id === d.productoId)!.nombre, cantidad: d.cantidad })),
       total: guardada.total,
       expira: guardada.reservaExpira,
       mensaje: 'Reserva registrada. Pasa por la farmacia a recoger y pagar antes de que expire.',

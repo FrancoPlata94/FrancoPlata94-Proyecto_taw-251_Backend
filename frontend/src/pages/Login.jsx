@@ -20,7 +20,7 @@ function Medidor({ password }) {
   )
 }
 
-export default function Login() {
+export default function Login({ onVolver }) {
   const { entrar } = useStore()
   const [modo, setModo] = useState('login') // login | registro | olvide | restablecer
   const [f, setF] = useState({ nombre: '', email: '', password: '', captcha: '', codigo: '' })
@@ -87,6 +87,7 @@ export default function Login() {
   return (
     <div className="login">
       <div className="art">
+        {onVolver && <button className="login-volver" onClick={onVolver}>← Volver al catálogo</button>}
         <div className="brand">
           <div className="brand-mark">✚</div>
           <div><h1 style={{fontSize:28, margin:0}}>FarmaGest</h1><small>Gestión farmacéutica</small></div>

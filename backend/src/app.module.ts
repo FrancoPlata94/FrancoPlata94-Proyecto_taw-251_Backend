@@ -1,5 +1,6 @@
 ﻿import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { AgenteModule } from './agente/agente.module';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -58,7 +59,7 @@ import { AppController } from './app.controller';
 
     AuthModule, UsuariosModule, LogAccesoModule,
     CategoriasModule, ProductosModule, InventarioModule, ProveedoresModule, ClientesModule,
-    VentasModule, EstadisticasModule, ReportesModule,
+    VentasModule, EstadisticasModule, ReportesModule, AgenteModule,
     TypeOrmModule.forFeature([Usuario, Categoria, Producto, Lote, Proveedor, Cliente]),
   ],
   controllers: [AppController],

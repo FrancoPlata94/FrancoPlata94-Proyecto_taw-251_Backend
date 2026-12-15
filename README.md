@@ -1,6 +1,6 @@
 ﻿# FarmaGest - Sistema Web de Gestión para Farmacia
 
-React (frontend) + NestJS (backend) + PostgreSQL. Carpetas: `frontend/`, `backend/`, `k8s/`, `docker-compose.yml`.
+React (frontend) + NestJS (backend) + PostgreSQL. Carpetas: `frontend/`, `backend/`, `backend/k8s/`, `docker-compose.yml`. Guía rápida para exponer: `GUIA_EXPOSICION.md`.
 
 ## Ejecutar el sistema completo (modo desarrollo)
 Se necesitan **dos terminales**: una para el backend y otra para el frontend.
@@ -28,7 +28,7 @@ cp .env.example .env        # VITE_API_URL=http://localhost:3000
 npm install
 npm run dev                 # http://localhost:5173
 ```
-Ingrese con alguno de los usuarios de la tabla de arriba (lea el texto de la imagen CAPTCHA). Desde la pantalla de login también puede crear una cuenta (rol Farmacéutico) y recuperar su contraseña.
+Ingrese con alguno de los usuarios de la tabla de arriba y complete el widget **Cloudflare Turnstile** (si no hay claves configuradas, el login funciona en modo desarrollo). Desde la pantalla de login también puede crear una cuenta (rol Farmacéutico) y recuperar su contraseña con un código de 6 dígitos.
 
 ## Con Docker (punto 18)
 ```bash
@@ -39,7 +39,7 @@ docker compose up --build
 minikube start
 eval $(minikube docker-env)                 # construir la imagen dentro de minikube
 docker build -t farmagest-backend:1.0 ./backend
-kubectl apply -f k8s/
+kubectl apply -f backend/k8s/
 kubectl -n farmagest get pods               # esperar a que estén Running
 minikube service backend -n farmagest --url # URL de la API
 ```
@@ -57,16 +57,17 @@ minikube service backend -n farmagest --url # URL de la API
 | 9 | Contraseña débil/intermedio/fuerte, encriptada | `auth/password.ts` + bcrypt en `auth.service.ts` |
 | 10 | Login, permisos y CAPTCHA (Cloudflare Turnstile) | `auth/`, `common/auth.guard.ts`, `auth/captcha.service.ts (Cloudflare Turnstile)` |
 | 11 | 3 intentos y bloqueo temporal | `auth.service.ts` (`BLOQUEO_MINUTOS`, por defecto 5) |
-| 12 | Olvidó su contraseña | Código de 6 dígitos por correo real (Nodemailer) + verificación: `POST /auth/olvide-password`, `/auth/verificar-codigo`, `/auth/restablecer-password` |
+| 12 | Olvidó su contraseña | Código de 6 dígitos por correo real (Brevo API) + verificación: `POST /auth/olvide-password`, `/auth/verificar-codigo`, `/auth/restablecer-password` |
 | 13 | Log de acceso | `log-acceso/` (usuario, IP, evento, navegador, fecha) |
 | 14 | Móvil | Frontend responsivo |
 | 15 | Swagger | `/api/docs` |
 | 16-17 | GitHub, Telegram y sitio gratuito | Los hace usted: subir el repositorio, desplegar y enviar ambos enlaces |
 | 18-19 | Docker y Kubernetes | `docker-compose.yml`, `backend/Dockerfile`, `k8s/` |
-| 20 | Agente inteligente | No incluido (es opcional) |
+| 20 | Agente inteligente (opcional) | Incluido: `backend/src/agente/` (consulta con Claude sobre el inventario; si no hay API key responde con reglas). `POST /agente/consultar` |
 
 ## Notas
-- Recuperación de contraseña (punto 12): se envía un **código de 6 dígitos por correo real** con Nodemailer (`backend/src/mail/`), igual al flujo del repo de referencia (código + verificación + restablecer). Configure `MAIL_HOST/MAIL_PORT/MAIL_USER/MAIL_PASS/MAIL_FROM` en el `.env` (ej. Gmail con contraseña de aplicación). Si no se configura SMTP, el código se muestra en la consola del backend (modo desarrollo) para no bloquear las pruebas.
+- Recuperación de contraseña (punto 12): se envía un **código de 6 dígitos por correo real** con la API HTTP de Brevo (`backend/src/mail/mail.service.ts`), igual al flujo del repo de referencia (código + verificación + restablecer). Configure `BREVO_API_KEY`, `BREVO_FROM_EMAIL` y `BREVO_FROM_NAME` en el `.env`. Si no están, el código se muestra en la consola del backend (modo desarrollo) para no bloquear las pruebas. El código se guarda hasheado con bcrypt y vence en 10 minutos.
 - En producción: `DB_SYNC=false`, un `JWT_SECRET` largo y aleatorio, y cambiar las contraseñas de ejemplo.
 - El frontend ya está conectado al backend (`frontend/src/api.js` y `store.jsx`). La dirección de la API se configura con `VITE_API_URL`.
 - Al publicar: en el backend poner la URL del frontend en `FRONTEND_URL` (CORS) y en el frontend poner la URL del backend en `VITE_API_URL`.
+- Catálogo público (extra): `GET /ventas/catalogo` y `POST /ventas/reservar` (acepta `items[]` del carrito, máx. 10 por producto, expira en 2 h, no descuenta stock hasta entregar). El carrito y el diseño de tienda están en `frontend/src/Portal.jsx` y `pages/Catalogo.jsx`.
