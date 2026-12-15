@@ -10,10 +10,12 @@ import Personas from './pages/Personas'
 import Reportes from './pages/Reportes'
 import Usuarios from './pages/Usuarios'
 import LogAcceso from './pages/LogAcceso'
+import Catalogo from './pages/Catalogo'
 
 const TODOS = ROLES, GESTION = ['Dueño', 'Regente'], SOLO_DUENO = ['Dueño']
 const RUTAS = [
   ['/', 'Dashboard', GESTION, <Dashboard />],
+  ['/catalogo', 'Catálogo', TODOS, <Catalogo />],
   ['/productos', 'Productos y categorías', TODOS, <Productos />],
   ['/inventario', 'Inventario y lotes', TODOS, <Inventario />],
   ['/alertas', 'Alertas', TODOS, <Alertas />],

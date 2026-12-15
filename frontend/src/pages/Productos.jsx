@@ -1,10 +1,14 @@
-import { useState } from 'react'
+﻿import { useState } from 'react'
 import { useStore, bs } from '../store'
 
 export default function Productos() {
   const { s, user, addProducto, updProducto, toggleProducto, addCategoria } = useStore()
-  const [q, setQ] = useState(''), [cat, setCat] = useState(''), [f, setF] = useState(null), [nc, setNc] = useState('')
-  const lista = s.productos.filter(p => p.nombre.toLowerCase().includes(q.toLowerCase()) && (!cat || p.cat === cat))
+  const [q, setQ] = useState(''), [cat, setCat] = useState(''), [soloBajo, setSoloBajo] = useState(false), [f, setF] = useState(null), [nc, setNc] = useState('')
+  const lista = s.productos.filter(p =>
+    p.nombre.toLowerCase().includes(q.toLowerCase())
+    && (!cat || String(p.categoriaId) === String(cat))
+    && (!soloBajo || p.stock <= p.minimo)
+  )
   const activas = s.categorias.filter(c => c.activo)
 
   const nuevo = () => setF({ nombre: '', categoriaId: activas[0]?.id ?? '', precio: '', minimo: 10 })
@@ -17,14 +21,17 @@ export default function Productos() {
   const set = k => e => setF({ ...f, [k]: e.target.value })
   return (
     <>
-      <div className="head"><div><h2>Productos y categorías</h2><p className="sub">{lista.length} productos</p></div>
+      <div className="head"><div><h2>Productos y categorías</h2><p className="sub">{lista.length} productos mostrados · {s.productos.length} en total</p></div>
         <button className="btn" onClick={nuevo} disabled={!activas.length}>Nuevo producto</button></div>
       <div className="split">
         <div className="card">
           <div className="bar">
             <input placeholder="Buscar por nombre" value={q} onChange={e => setQ(e.target.value)} />
-            <select value={cat} onChange={e => setCat(e.target.value)}><option value="">Todas las categorías</option>{s.categorias.map(c => <option key={c.id}>{c.nombre}</option>)}</select>
+            <select value={cat} onChange={e => setCat(e.target.value)}><option value="">Todas las categorías</option>{s.categorias.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
           </div>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 10, color: '#5f726c', fontSize: 13 }}>
+            <input type="checkbox" checked={soloBajo} onChange={e => setSoloBajo(e.target.checked)} /> Mostrar solo bajo stock
+          </label>
           <table>
             <thead><tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Stock</th><th></th></tr></thead>
             <tbody>

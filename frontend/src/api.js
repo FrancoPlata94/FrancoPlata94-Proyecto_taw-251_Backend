@@ -1,4 +1,4 @@
-// Cliente HTTP: todas las páginas hablan con el backend a través de este archivo.
+﻿// Cliente HTTP: todas las páginas hablan con el backend a través de este archivo.
 const BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000'
 
 let token = sessionStorage.getItem('token')
@@ -43,5 +43,11 @@ export const api = {
     a.download = nombre
     a.click()
     URL.revokeObjectURL(a.href)
+  },
+  /** Obtiene un archivo (PDF) como URL para previsualizar en pantalla */
+  async blobUrl(ruta) {
+    const blob = await pedir('GET', ruta, undefined, true)
+    const url = URL.createObjectURL(blob)
+    return { url, liberar: () => URL.revokeObjectURL(url) }
   },
 }
