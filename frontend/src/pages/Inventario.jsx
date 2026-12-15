@@ -1,4 +1,4 @@
-import { useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { useStore, stockDe, dias } from '../store'
 
 export const estadoLote = f => { const d = dias(f); return d < 0 ? ['Vencido', 'bad'] : d <= 30 ? [`Vence en ${d} d`, 'warn'] : ['Vigente', ''] }
@@ -6,15 +6,24 @@ export const estadoLote = f => { const d = dias(f); return d < 0 ? ['Vencido', '
 export default function Inventario() {
   const { s, addLote } = useStore()
   const activos = s.productos.filter(p => p.activo)
-  const [pid, setPid] = useState(activos[0]?.id)
+  const [pid, setPid] = useState(activos[0]?.id ?? '')
   const [f, setF] = useState({ codigo: '', cant: '', vence: '', proveedorId: '' })
   const set = k => e => setF({ ...f, [k]: e.target.value })
-  const p = s.productos.find(x => x.id === pid)
-  if (!p) return <p className="empty">Primero registre un producto en Productos y categorías.</p>
-  const lotes = s.lotes.filter(l => l.pid === pid).sort((a, b) => a.vence.localeCompare(b.vence))
+
+  // Mantener seleccionado un producto válido cuando se cargan/actualizan los productos
+  useEffect(() => {
+    if (!activos.length) { if (pid !== '') setPid(''); return }
+    if (!activos.some(p => String(p.id) === String(pid))) setPid(activos[0].id)
+  }, [activos, pid])
+
+  const p = activos.find(x => String(x.id) === String(pid))
+  if (!activos.length) return <p className="empty">Primero registre un producto en Productos y categorías.</p>
+
+  const lotes = s.lotes.filter(l => String(l.pid) === String(pid)).sort((a, b) => a.vence.localeCompare(b.vence))
   const guardar = async e => {
     e.preventDefault()
-    const error = await addLote(pid, f)
+    if (!p) return
+    const error = await addLote(p.id, f)
     if (!error) setF({ ...f, codigo: '', cant: '', vence: '' })
   }
   return (
@@ -23,7 +32,7 @@ export default function Inventario() {
         <select value={pid} onChange={e => setPid(e.target.value)}>{activos.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></div>
       <div className="split">
         <div className="card">
-          <h3>{p.nombre} · {stockDe(s, pid)} unidades disponibles</h3>
+          <h3>{p?.nombre} · {stockDe(s, p?.id)} unidades disponibles</h3>
           <table>
             <thead><tr><th>Lote</th><th>Cantidad</th><th>Vencimiento</th><th>Estado</th></tr></thead>
             <tbody>
@@ -38,7 +47,7 @@ export default function Inventario() {
           <label>Cantidad<input required type="number" min="1" step="1" value={f.cant} onChange={set('cant')} /></label>
           <label>Fecha de vencimiento<input required type="date" min={new Date().toISOString().slice(0, 10)} value={f.vence} onChange={set('vence')} /></label>
           <label>Proveedor (opcional)<select value={f.proveedorId} onChange={set('proveedorId')}><option value="">Sin proveedor</option>{s.proveedores.map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}</select></label>
-          <button className="btn">Guardar entrada</button>
+          <button className="btn" disabled={!p}>Guardar entrada</button>
         </form>
       </div>
       <div className="card">
@@ -46,7 +55,7 @@ export default function Inventario() {
         <table>
           <thead><tr><th>Fecha</th><th>Tipo</th><th>Producto</th><th>Cantidad</th><th>Referencia</th></tr></thead>
           <tbody>
-            {s.movimientos.slice(0, 8).map((m, i) => <tr key={i}><td>{m.fecha}</td><td><span className={'badge ' + (m.tipo === 'Salida' ? 'warn' : '')}>{m.tipo}</span></td><td>{s.productos.find(x => x.id === m.pid)?.nombre}</td><td>{m.cant}</td><td>{m.ref}</td></tr>)}
+            {s.movimientos.slice(0, 8).map((m, i) => <tr key={i}><td>{m.fecha}</td><td><span className={'badge ' + (m.tipo === 'Salida' ? 'warn' : '')}>{m.tipo}</span></td><td>{s.productos.find(x => String(x.id) === String(m.pid))?.nombre}</td><td>{m.cant}</td><td>{m.ref}</td></tr>)}
             {!s.movimientos.length && <tr><td colSpan="5" className="empty">Aún no hay movimientos. Se registran al vender o ingresar lotes.</td></tr>}
           </tbody>
         </table>
