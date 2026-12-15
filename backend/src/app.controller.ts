@@ -1,16 +1,11 @@
-import {Controller, Get} from '@nestjs/common';
-import {AppService} from './app.service.js';
+﻿import { Controller, Get } from '@nestjs/common';
+import { Publico } from './common/roles';
 
 @Controller()
-export class AppController{
-    constructor (private readonly appService: AppService){}
-    @Get()
-    getHello():string{
-        return this.appService.getHello();
-
-    }
-    @Get("healt")
-    healt(){
-        return{status: "ok"}
-    }
+export class AppController {
+  @Publico()
+  @Get(['health', 'healt', 'api/health'])
+  health() {
+    return { status: 'ok' };
+  }
 }

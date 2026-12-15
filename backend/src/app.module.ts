@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+﻿import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
@@ -22,12 +22,13 @@ import { SeedService } from './seed.service';
 import { Usuario } from './usuarios/usuario.entity';
 import { UsuariosModule } from './usuarios/usuarios.module';
 import { VentasModule } from './ventas/ventas.module';
+import { AppController } from './app.controller';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }), // lee el archivo .env
 
-    // Conexión a PostgreSQL
+    // ConexiÃ³n a PostgreSQL
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (c: ConfigService) => {
@@ -48,7 +49,7 @@ import { VentasModule } from './ventas/ventas.module';
       },
     }),
 
-    // Firma y verifica los tokens de sesión
+    // Firma y verifica los tokens de sesiÃ³n
     JwtModule.registerAsync({
       global: true,
       inject: [ConfigService],
@@ -60,6 +61,7 @@ import { VentasModule } from './ventas/ventas.module';
     VentasModule, EstadisticasModule, ReportesModule,
     TypeOrmModule.forFeature([Usuario, Categoria, Producto, Lote, Proveedor, Cliente]),
   ],
+  controllers: [AppController],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard }, // protege todas las rutas por defecto
     SeedService,
