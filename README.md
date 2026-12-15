@@ -1,6 +1,6 @@
 ﻿# FarmaGest - Sistema Web de Gestión para Farmacia
 
-React (frontend) + NestJS (backend) + PostgreSQL. Carpetas: `frontend/`, `backend/`, `backend/k8s/`, `docker-compose.yml`. Guía rápida para exponer: `GUIA_EXPOSICION.md`.
+React (frontend) + NestJS (backend) + PostgreSQL. Carpetas: `frontend/`, `backend/`, `backend/k8s/`, `docker-compose.yml`. Guías para exponer: `GUIA_EXPOSICION.md` (guion general) y `GUIA_CODIGO.md` (punto por punto con fragmentos reales).
 
 ## Ejecutar el sistema completo (modo desarrollo)
 Se necesitan **dos terminales**: una para el backend y otra para el frontend.
