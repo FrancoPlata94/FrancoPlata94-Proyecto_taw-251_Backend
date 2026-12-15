@@ -18,7 +18,7 @@ export function diasHasta(fecha: string) {
   return Math.round((dia(fecha) - dia(fechaISO())) / 86_400_000);
 }
 
-/** MySQL devuelve DECIMAL como texto; este transformer lo convierte a número */
+/** PostgreSQL devuelve DECIMAL como texto; este transformer lo convierte a número */
 export const decimal = { to: (v: number) => v, from: (v: string | null) => (v === null ? null : parseFloat(v)) };
 
 /** IP y navegador de quien hace la petición (para el log de acceso) */

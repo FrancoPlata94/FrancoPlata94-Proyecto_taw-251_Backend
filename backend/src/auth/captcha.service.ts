@@ -1,28 +1,38 @@
-import { Injectable } from '@nestjs/common';
-import { randomUUID } from 'crypto';
-import * as svgCaptcha from 'svg-captcha';
+﻿import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
-/** Punto 10: CAPTCHA propio (imagen SVG con texto distorsionado) */
+/**
+ * CAPTCHA con Cloudflare Turnstile (punto 10).
+ * - Si TURNSTILE_SECRET_KEY está configurado: valida el token con Cloudflare.
+ * - Si NO está configurado: modo desarrollo (acepta) para no bloquear pruebas locales.
+ */
 @Injectable()
 export class CaptchaService {
-  private pendientes = new Map<string, { texto: string; expira: number }>();
+  constructor(private config: ConfigService) {}
 
-  generar() {
-    this.limpiarVencidos();
-    const { data, text } = svgCaptcha.create({ size: 5, noise: 3, color: true, ignoreChars: '0oO1lI', background: '#f6f7f3' });
-    const id = randomUUID();
-    this.pendientes.set(id, { texto: text.toLowerCase(), expira: Date.now() + 5 * 60_000 });
-    return { id, svg: data };
+  obtenerConfig() {
+    return {
+      provider: 'turnstile',
+      siteKey: this.config.get<string>('TURNSTILE_SITE_KEY') ?? '',
+    };
   }
 
-  /** Un CAPTCHA sirve una sola vez: se borra aunque la respuesta sea incorrecta */
-  validar(id: string, texto: string) {
-    const captcha = this.pendientes.get(id);
-    this.pendientes.delete(id);
-    return !!captcha && captcha.expira > Date.now() && captcha.texto === texto.trim().toLowerCase();
-  }
+  async validar(_id: string, token: string): Promise<boolean> {
+    const secret = this.config.get<string>('TURNSTILE_SECRET_KEY');
+    // Modo desarrollo: sin claves configuradas no se bloquea la prueba local
+    if (!secret) return true;
 
-  private limpiarVencidos() {
-    for (const [id, c] of this.pendientes) if (c.expira < Date.now()) this.pendientes.delete(id);
+    if (!token) return false;
+    try {
+      const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ secret, response: token }),
+      });
+      const data = (await r.json()) as { success?: boolean };
+      return data.success === true;
+    } catch {
+      return false;
+    }
   }
 }

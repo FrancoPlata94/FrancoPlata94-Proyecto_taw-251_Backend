@@ -3,7 +3,6 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AgenteModule } from './agente/agente.module';
 import { AuthModule } from './auth/auth.module';
 import { Categoria } from './categorias/categoria.entity';
 import { CategoriasModule } from './categorias/categorias.module';
@@ -28,20 +27,25 @@ import { VentasModule } from './ventas/ventas.module';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }), // lee el archivo .env
 
-    // Conexión a MariaDB/MySQL
+    // Conexión a PostgreSQL
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (c: ConfigService) => ({
-        type: 'mariadb' as const,
-        host: c.get<string>('DB_HOST') ?? 'localhost',
-        port: +(c.get('DB_PORT') ?? 3306),
-        username: c.get<string>('DB_USER') ?? 'root',
-        password: c.get<string>('DB_PASSWORD') ?? '',
-        database: c.get<string>('DB_NAME') ?? 'farmagest',
-        charset: 'utf8mb4',
-        autoLoadEntities: true,
-        synchronize: c.get('DB_SYNC') !== 'false', // crea/actualiza tablas (solo desarrollo)
-      }),
+      useFactory: (c: ConfigService) => {
+        const url = c.get<string>("DATABASE_URL");
+        return {
+          type: 'postgres' as const,
+          ...(url ?{ url}:{
+            host: c.get<string>('DB_HOST') ?? 'localhost',
+            port: +(c.get('DB_PORT') ?? 5432),
+            username: c.get<string>('DB_USER') ?? 'postgres',
+            password: c.get<string>('DB_PASSWORD') ?? '',
+            database: c.get<string>('DB_NAME') ?? 'farmagest',
+          }),
+          ssl: c.get<string>("DB_SSL") ==="true",
+          autoLoadEntities: true,
+          synchronize: c.get('DB_SYNC') === 'true', 
+        }   
+      },
     }),
 
     // Firma y verifica los tokens de sesión
@@ -53,7 +57,7 @@ import { VentasModule } from './ventas/ventas.module';
 
     AuthModule, UsuariosModule, LogAccesoModule,
     CategoriasModule, ProductosModule, InventarioModule, ProveedoresModule, ClientesModule,
-    VentasModule, EstadisticasModule, ReportesModule, AgenteModule,
+    VentasModule, EstadisticasModule, ReportesModule,
     TypeOrmModule.forFeature([Usuario, Categoria, Producto, Lote, Proveedor, Cliente]),
   ],
   providers: [

@@ -1,88 +1,104 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
+import { api, setToken, sesion } from './api'
 
+// ---------- Utilidades compartidas por las páginas ----------
+export const ROLES = ['Dueño', 'Regente', 'Farmacéutico']
 export const bs = n => 'Bs ' + Number(n).toFixed(2)
 const hoy = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d }
-export const fechaEn = n => { const d = hoy(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
 export const dias = f => Math.round((new Date(f + 'T00:00') - hoy()) / 864e5)
-const uid = () => Math.random().toString(36).slice(2, 8)
+export const stockDe = (s, pid) => s.productos.find(p => p.id === pid)?.stock ?? 0
 
-export const ROLES = ['Dueño', 'Regente', 'Farmacéutico']
-export const stockDe = (s, pid) => s.lotes.filter(l => l.pid === pid && dias(l.vence) >= 0).reduce((a, l) => a + l.cant, 0)
+// ---------- Del formato del backend al formato que usan las páginas ----------
+const aProducto = p => ({ id: p.id, nombre: p.nombre, cat: p.categoria.nombre, categoriaId: p.categoriaId, precio: p.precio, minimo: p.stockMinimo, activo: p.activo, stock: p.stock })
+const aLote = l => ({ id: l.id, pid: l.productoId, codigo: l.codigo, cant: l.cantidad, vence: l.vence, proveedorId: l.proveedorId })
+const aMovimiento = m => ({ fecha: m.fecha.slice(0, 10), tipo: m.tipo, pid: m.productoId, cant: m.cantidad, ref: m.referencia })
+const aVenta = v => ({
+  id: v.id, fecha: v.fecha, clienteId: v.clienteId, total: v.total, estado: v.estado,
+  items: v.detalles.map(d => ({ pid: d.productoId, nombre: d.producto.nombre, cant: d.cantidad, precio: d.precioUnitario })),
+})
+const aCliente = c => ({ id: c.id, nombre: c.nombre, telefono: c.telefono ?? '', doc: c.ci ?? '', activo: c.activo })
+const aProveedor = p => ({ id: p.id, nombre: p.nombre, telefono: p.telefono ?? '', doc: p.suministra ?? '', activo: p.activo })
 
-const categorias = ['Analgésicos', 'Antibióticos', 'Vitaminas', 'Cuidado personal', 'Primeros auxilios']
-const productos = [
-  ['Paracetamol 500 mg', 0, 1.5, 40], ['Ibuprofeno 400 mg', 0, 2.2, 30], ['Amoxicilina 500 mg', 1, 4.5, 25],
-  ['Azitromicina 500 mg', 1, 9, 15], ['Vitamina C 1 g', 2, 3, 20], ['Complejo B', 2, 5.5, 15],
-  ['Alcohol 70° 250 ml', 4, 12, 10], ['Gasa estéril', 4, 2, 30], ['Protector solar FPS 50', 3, 68, 5], ['Jabón antibacterial', 3, 14, 8],
-].map((p, i) => ({ id: 'p' + (i + 1), nombre: p[0], cat: categorias[p[1]], precio: p[2], minimo: p[3] / 2, activo: true }))
-// [producto, código, cantidad, días hasta vencer]
-const lotes = [
-  [0, 'L-2301', 80, 240], [1, 'L-2302', 18, 60], [2, 'L-2303', 12, 20], [2, 'L-2304', 40, 300], [3, 'L-2305', 22, 150],
-  [4, 'L-2306', 9, 12], [5, 'L-2307', 35, 200], [6, 'L-2308', 5, 90], [7, 'L-2309', 60, 400], [8, 'L-2310', 14, 28], [9, 'L-2311', 6, -3],
-].map((l, i) => ({ id: 'l' + i, pid: productos[l[0]].id, codigo: l[1], cant: l[2], vence: fechaEn(l[3]), proveedorId: 'v' + (1 + (i % 3)) }))
-const clientes = [
-  { id: 'c1', nombre: 'María Quispe', telefono: '71234567', doc: '5123456 LP' },
-  { id: 'c2', nombre: 'Carlos Mamani', telefono: '76543210', doc: '4098765 LP' },
-  { id: 'c3', nombre: 'Lucía Flores', telefono: '68881234', doc: '6012345 LP' },
-]
-const proveedores = [
-  { id: 'v1', nombre: 'Droguería Boliviana', telefono: '22411100', doc: 'Analgésicos, vitaminas' },
-  { id: 'v2', nombre: 'Distribuidora Andina', telefono: '22455500', doc: 'Antibióticos' },
-  { id: 'v3', nombre: 'Insumos Médicos SRL', telefono: '22499900', doc: 'Primeros auxilios, cuidado personal' },
-]
-const ventas = Array.from({ length: 7 }, (_, d) => [0, 1, 2].map(j => {
-  const items = [0, 1].map(k => { const p = productos[(d * 3 + j + k * 2) % productos.length]; return { pid: p.id, nombre: p.nombre, cant: 1 + ((d + j + k) % 4), precio: p.precio } })
-  return { id: `V-${d}${j}`, fecha: fechaEn(-d), clienteId: clientes[(d + j) % 3].id, items, total: items.reduce((a, i) => a + i.cant * i.precio, 0), estado: 'Pagada' }
-})).flat()
+/** Quita los campos vacíos para que el backend no los valide como texto inválido */
+const sinVacios = obj => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== '' && v != null))
 
+const VACIO = { categorias: [], productos: [], lotes: [], clientes: [], proveedores: [], ventas: [], movimientos: [] }
 const Ctx = createContext()
 export const useStore = () => useContext(Ctx)
 
 export function StoreProvider({ children }) {
-  const [s, setS] = useState({ categorias, productos, lotes, clientes, proveedores, ventas, movimientos: [] })
-  const [user, setUser] = useState(null)
+  const [s, setS] = useState(VACIO)
+  const [user, setUser] = useState(() => JSON.parse(sessionStorage.getItem('user') || 'null'))
+  const [listo, setListo] = useState(false)   // true cuando terminó la primera carga
+  const [error, setError] = useState('')
   const [toast, setToast] = useState('')
-  const notify = m => { setToast(m); setTimeout(() => setToast(''), 2500) }
-  const up = (k, fn) => setS(p => ({ ...p, [k]: fn(p[k]) }))
 
-  const api = {
-    s, user, toast, notify,
-    login: (nombre, rol) => setUser({ nombre, rol }),
-    logout: () => setUser(null),
-    addCategoria: c => up('categorias', a => (a.includes(c) ? a : [...a, c])),
-    addProducto: p => { up('productos', a => [...a, { ...p, id: 'p' + uid(), activo: true }]); notify('Producto registrado') },
-    updProducto: p => { up('productos', a => a.map(x => (x.id === p.id ? { ...x, ...p } : x))); notify('Cambios guardados') },
-    toggleProducto: id => up('productos', a => a.map(x => (x.id === id ? { ...x, activo: !x.activo } : x))),
-    addPersona: (tipo, p) => { up(tipo, a => [...a, { ...p, id: uid() }]); notify('Registro guardado') },
-    addLote: (pid, l) => setS(p => ({
-      ...p, lotes: [...p.lotes, { ...l, id: 'l' + uid(), pid }],
-      movimientos: [{ fecha: fechaEn(0), tipo: 'Entrada', pid, cant: l.cant, ref: l.codigo }, ...p.movimientos],
-    })),
-    // Venta o reserva. Las ventas descuentan stock por lote (primero vence, primero sale).
-    vender(items, clienteId, reserva = false, reservaId) {
-      if (reserva) {
-        setS(p => ({ ...p, ventas: [{ id: 'R-' + uid(), fecha: fechaEn(0), clienteId, items, total: items.reduce((a, i) => a + i.cant * i.precio, 0), estado: 'Reservada' }, ...p.ventas] }))
-        return null
-      }
-      const ls = s.lotes.map(l => ({ ...l })), movs = []
-      for (const it of items) {
-        let falta = it.cant
-        for (const l of ls.filter(l => l.pid === it.pid && l.cant > 0 && dias(l.vence) >= 0).sort((a, b) => a.vence.localeCompare(b.vence))) {
-          const t = Math.min(l.cant, falta); l.cant -= t; falta -= t
-          if (!falta) break
-        }
-        if (falta) return `Stock insuficiente de ${it.nombre}`
-        movs.push({ fecha: fechaEn(0), tipo: 'Salida', pid: it.pid, cant: it.cant, ref: 'Venta' })
-      }
-      const total = items.reduce((a, i) => a + i.cant * i.precio, 0)
-      setS(p => ({
-        ...p, lotes: ls, movimientos: [...movs, ...p.movimientos],
-        ventas: reservaId
-          ? p.ventas.map(v => (v.id === reservaId ? { ...v, estado: 'Pagada', fecha: fechaEn(0) } : v))
-          : [{ id: 'V-' + uid(), fecha: fechaEn(0), clienteId, items, total, estado: 'Pagada' }, ...p.ventas],
-      }))
-      return null
-    },
+  const notify = m => { setToast(m); setTimeout(() => setToast(''), 3000) }
+
+  /** Cierra la sesión solo en este navegador (el aviso al servidor lo hace logout) */
+  const cerrarLocal = () => {
+    setToken(null); sessionStorage.removeItem('user')
+    setUser(null); setS(VACIO); setListo(false); setError('')
   }
-  return <Ctx.Provider value={api}>{children}</Ctx.Provider>
+  sesion.alVencer = () => { cerrarLocal(); notify('Su sesión venció. Inicie sesión nuevamente') }
+
+  /** Pide al backend todos los datos. El Farmacéutico no tiene permiso para ver proveedores. */
+  const cargar = async rol => {
+    try {
+      const [categorias, productos, lotes, clientes, proveedores, ventas, movimientos] = await Promise.all([
+        api.get('/categorias'), api.get('/productos'), api.get('/inventario/lotes'), api.get('/clientes'),
+        rol === 'Farmacéutico' ? [] : api.get('/proveedores'), api.get('/ventas'), api.get('/inventario/movimientos'),
+      ])
+      setS({
+        categorias, productos: productos.map(aProducto), lotes: lotes.map(aLote), clientes: clientes.map(aCliente),
+        proveedores: proveedores.map(aProveedor), ventas: ventas.map(aVenta), movimientos: movimientos.map(aMovimiento),
+      })
+      setError(''); setListo(true)
+    } catch (e) { setError(e.message) }
+  }
+
+  useEffect(() => { if (user) cargar(user.rol) }, [user])
+
+  /** Ejecuta una acción, recarga los datos y devuelve null (éxito) o el mensaje de error */
+  const hacer = async (accion, mensajeOk) => {
+    try {
+      await accion()
+      await cargar(user.rol)
+      if (mensajeOk) notify(mensajeOk)
+      return null
+    } catch (e) { notify(e.message); return e.message }
+  }
+
+  const api_ = {
+    s, user, listo, error, toast, notify, recargar: () => cargar(user.rol),
+
+    // ----- sesión -----
+    async entrar(email, password, captchaId, captchaTexto) {
+      const r = await api.post('/auth/login', { email, password, captchaId, captchaTexto })
+      setToken(r.token); sessionStorage.setItem('user', JSON.stringify(r.usuario)); setUser(r.usuario)
+    },
+    async logout() { try { await api.post('/auth/logout') } catch { /* igual se cierra */ } cerrarLocal() },
+
+    // ----- productos y categorías -----
+    addProducto: p => hacer(() => api.post('/productos', { nombre: p.nombre, categoriaId: +p.categoriaId, precio: +p.precio, stockMinimo: +p.minimo }), 'Producto registrado'),
+    updProducto: p => hacer(() => api.patch(`/productos/${p.id}`, { nombre: p.nombre, categoriaId: +p.categoriaId, precio: +p.precio, stockMinimo: +p.minimo }), 'Cambios guardados'),
+    toggleProducto: p => hacer(() => (p.activo ? api.del(`/productos/${p.id}`) : api.patch(`/productos/${p.id}/activar`)), p.activo ? 'Producto desactivado' : 'Producto activado'),
+    addCategoria: nombre => hacer(() => api.post('/categorias', { nombre }), 'Categoría agregada'),
+
+    // ----- clientes y proveedores -----
+    addPersona: (tipo, f) => hacer(() => api.post(`/${tipo}`, sinVacios(tipo === 'clientes'
+      ? { nombre: f.nombre, telefono: f.telefono, ci: f.doc } : { nombre: f.nombre, telefono: f.telefono, suministra: f.doc })), 'Registro guardado'),
+    togglePersona: (tipo, p) => hacer(() => (p.activo ? api.del(`/${tipo}/${p.id}`) : api.patch(`/${tipo}/${p.id}/activar`)), p.activo ? 'Registro desactivado' : 'Registro activado'),
+
+    // ----- inventario -----
+    addLote: (pid, l) => hacer(() => api.post('/inventario/lotes', sinVacios({ productoId: pid, codigo: l.codigo, cantidad: +l.cant, vence: l.vence, proveedorId: l.proveedorId ? +l.proveedorId : '' })), 'Entrada registrada'),
+
+    // ----- ventas y reservas -----
+    vender: (items, clienteId, reserva = false) => hacer(() => api.post('/ventas', sinVacios({
+      clienteId: clienteId ? +clienteId : '', reserva, items: items.map(i => ({ productoId: i.pid, cantidad: i.cant })),
+    })), reserva ? 'Reserva registrada' : 'Venta registrada'),
+    entregar: id => hacer(() => api.patch(`/ventas/${id}/entregar`), 'Reserva entregada'),
+    anular: id => hacer(() => api.patch(`/ventas/${id}/anular`), 'Reserva anulada'),
+  }
+  return <Ctx.Provider value={api_}>{children}</Ctx.Provider>
 }

@@ -15,11 +15,11 @@ export class Usuario {
 
   // Control de intentos de login (punto 11)
   @Column({ default: 0 }) intentosFallidos: number;
-  @Column({ type: 'datetime', nullable: true }) bloqueadoHasta: Date | null;
+  @Column({ type: 'timestamp', nullable: true }) bloqueadoHasta: Date | null;
 
   // Recuperación de contraseña (punto 12): se guarda solo el hash del token
   @Column({ type: 'varchar', nullable: true, select: false }) resetToken: string | null;
-  @Column({ type: 'datetime', nullable: true, select: false }) resetExpira: Date | null;
+  @Column({ type: 'timestamp', nullable: true, select: false }) resetExpira: Date | null;
 
   @CreateDateColumn() creadoEn: Date;
 }

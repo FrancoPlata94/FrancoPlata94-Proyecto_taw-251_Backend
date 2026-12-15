@@ -9,14 +9,14 @@ metadata: { name: farmagest-secretos, namespace: farmagest }
 type: Opaque
 stringData:                      # en un proyecto real estos valores no se suben a GitHub
   DB_PASSWORD: farma123
-  MARIADB_ROOT_PASSWORD: root123
   JWT_SECRET: cambie-este-secreto-en-produccion
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata: { name: farmagest-config, namespace: farmagest }
 data:
-  DB_HOST: mariadb
+  DB_HOST: postgres
+  DB_PORT: "5432"
   DB_USER: farma
   DB_NAME: farmagest
   FRONTEND_URL: http://localhost:5173

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CrearLoteDto } from './inventario.dto';
 import { InventarioService } from './inventario.service';
@@ -8,7 +8,8 @@ import { InventarioService } from './inventario.service';
 export class InventarioController {
   constructor(private service: InventarioService) {}
 
-  @Get('lotes') lotes(@Query('productoId', new ParseIntPipe({ optional: true })) productoId?: number) { return this.service.listarLotes(productoId); }
+  /** Sin filtro lista todos los lotes; con ?productoId=3 solo los de ese producto */
+  @Get('lotes') lotes(@Query('productoId') productoId?: string) { return this.service.listarLotes(productoId ? +productoId : undefined); }
   @Post('lotes') entrada(@Body() dto: CrearLoteDto) { return this.service.registrarEntrada(dto); }
   @Get('movimientos') movimientos() { return this.service.listarMovimientos(); }
   @Get('alertas') alertas() { return this.service.alertas(); }

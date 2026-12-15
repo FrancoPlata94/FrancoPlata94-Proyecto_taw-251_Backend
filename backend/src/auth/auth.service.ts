@@ -1,33 +1,36 @@
-import {
+﻿import {
   BadRequestException, ConflictException, ForbiddenException, HttpException,
-  Injectable, Logger, UnauthorizedException,
+  Injectable, UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcryptjs';
-import { createHash, randomBytes } from 'crypto';
-import { MoreThan, Repository } from 'typeorm';
+import { randomInt } from 'crypto';
+import { Repository } from 'typeorm';
 import { LogAccesoService } from '../log-acceso/log-acceso.service';
+import { MailService } from '../mail/mail.service';
 import { Usuario } from '../usuarios/usuario.entity';
 import { CaptchaService } from './captcha.service';
-import { LoginDto, RegistroDto, RestablecerPasswordDto } from './dto/auth.dto';
+import { LoginDto, RegistroDto, RestablecerPasswordDto, VerificarCodigoDto } from './dto/auth.dto';
+import { PasswordReset } from './entities/password-reset.entity';
 import { evaluarPassword } from './password';
 
 const MAX_INTENTOS = 3;
+const MAX_INTENTOS_CODIGO = 3;
+const MINUTOS_EXPIRACION_CODIGO = 10;
 const CODIGO_BLOQUEADO = 423; // HTTP 423 Locked
-const sha256 = (texto: string) => createHash('sha256').update(texto).digest('hex');
 
 @Injectable()
 export class AuthService {
-  private readonly log = new Logger(AuthService.name);
-
   constructor(
     @InjectRepository(Usuario) private usuarios: Repository<Usuario>,
+    @InjectRepository(PasswordReset) private resets: Repository<PasswordReset>,
     private jwt: JwtService,
     private captcha: CaptchaService,
     private accesos: LogAccesoService,
     private config: ConfigService,
+    private mail: MailService,
   ) {}
 
   /** Punto 9: registro con contraseña evaluada y guardada encriptada (bcrypt) */
@@ -45,8 +48,9 @@ export class AuthService {
 
   /** Puntos 10, 11 y 13: CAPTCHA + máximo 3 intentos + log de acceso */
   async login(dto: LoginDto, ip: string, navegador: string) {
-    if (!this.captcha.validar(dto.captchaId, dto.captchaTexto)) {
-      throw new BadRequestException('CAPTCHA incorrecto o vencido. Pida uno nuevo.');
+    const captchaOk = await this.captcha.validar(dto.captchaId, dto.captchaTexto);
+    if (!captchaOk) {
+      throw new BadRequestException('CAPTCHA incorrecto o no completado. Intente de nuevo.');
     }
 
     const email = dto.email.toLowerCase();
@@ -80,33 +84,61 @@ export class AuthService {
     return { ok: true };
   }
 
-  /** Punto 12 (paso 1): genera un enlace de un solo uso que vence en 30 minutos */
+  /** Punto 12 (paso 1): genera un código de 6 dígitos (10 min) y lo envía por correo real */
   async olvidePassword(email: string) {
     const usuario = await this.usuarios.findOneBy({ email: email.toLowerCase() });
     if (usuario) {
-      const token = randomBytes(32).toString('hex');
-      await this.usuarios.update(usuario.id, { resetToken: sha256(token), resetExpira: new Date(Date.now() + 30 * 60_000) });
-      const frontend = (this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:5173').split(',')[0];
-      // En producción aquí se envía el correo (Nodemailer + SMTP). En desarrollo se muestra en consola.
-      this.log.warn(`[CORREO SIMULADO] Enlace para ${usuario.email}: ${frontend}/restablecer?token=${token}`);
+      await this.resets.update({ idUsuario: usuario.id, usado: false }, { usado: true });
+      const codigo = randomInt(0, 1_000_000).toString().padStart(6, '0');
+      await this.resets.save(this.resets.create({
+        idUsuario: usuario.id,
+        codigoHash: await bcrypt.hash(codigo, 10),
+        expiraEn: new Date(Date.now() + MINUTOS_EXPIRACION_CODIGO * 60_000),
+      }));
+      // Envía el código por correo real. Si falla el envío, MailService deja el código en consola (fallback)
+      // y no se revela el error al cliente (anti-enumeración).
+      await this.mail.enviarCodigoRecuperacion(usuario.email, usuario.nombre, codigo);
     }
     // Misma respuesta exista o no el correo, para no revelar qué correos están registrados
-    return { mensaje: 'Si el correo está registrado, recibirá un enlace para restablecer su contraseña' };
+    return { mensaje: 'Si el correo está registrado, recibirá un código para restablecer su contraseña' };
   }
 
-  /** Punto 12 (paso 2): cambia la contraseña usando el token del enlace */
+  async verificarCodigo(dto: VerificarCodigoDto) {
+    await this.validarCodigo(dto.email, dto.codigo);
+    return { mensaje: 'Código verificado correctamente' };
+  }
+
+  /** Punto 12 (paso 2): cambia la contraseña usando el código del correo */
   async restablecerPassword(dto: RestablecerPasswordDto) {
-    const usuario = await this.usuarios.findOneBy({ resetToken: sha256(dto.token), resetExpira: MoreThan(new Date()) });
-    if (!usuario) throw new BadRequestException('El enlace no es válido o ya venció');
+    const { usuario, reset } = await this.validarCodigo(dto.email, dto.codigo);
 
     const { nivel, faltantes } = evaluarPassword(dto.password);
     if (nivel === 'débil') throw new BadRequestException(`Contraseña débil. Le falta: ${faltantes.join(', ')}`);
 
     await this.usuarios.update(usuario.id, {
       password: await bcrypt.hash(dto.password, 10),
-      resetToken: null, resetExpira: null, intentosFallidos: 0, bloqueadoHasta: null,
+      intentosFallidos: 0, bloqueadoHasta: null,
     });
+    reset.usado = true;
+    await this.resets.save(reset);
     return { mensaje: 'Contraseña actualizada. Ya puede iniciar sesión' };
+  }
+
+  private async validarCodigo(email: string, codigo: string) {
+    const usuario = await this.usuarios.findOneBy({ email: email.toLowerCase() });
+    if (!usuario) throw new BadRequestException('Código inválido o expirado');
+
+    const reset = await this.resets.findOne({ where: { idUsuario: usuario.id, usado: false }, order: { creadoEn: 'DESC' } });
+    if (!reset || reset.expiraEn < new Date()) throw new BadRequestException('Código inválido o expirado');
+    if (reset.intentos >= MAX_INTENTOS_CODIGO) throw new BadRequestException('Demasiados intentos. Solicite un nuevo código');
+
+    const ok = await bcrypt.compare(codigo, reset.codigoHash);
+    if (!ok) {
+      reset.intentos += 1;
+      await this.resets.save(reset);
+      throw new BadRequestException('Código inválido o expirado');
+    }
+    return { usuario, reset };
   }
 
   /** Suma un intento fallido; al llegar a 3 bloquea la cuenta por BLOQUEO_MINUTOS */

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
+﻿import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { Publico } from '../common/roles';
@@ -6,7 +6,7 @@ import { Payload, UsuarioActual } from '../common/usuario-actual';
 import { datosCliente } from '../common/utilidades';
 import { AuthService } from './auth.service';
 import { CaptchaService } from './captcha.service';
-import { FortalezaDto, LoginDto, OlvidePasswordDto, RegistroDto, RestablecerPasswordDto } from './dto/auth.dto';
+import { FortalezaDto, LoginDto, OlvidePasswordDto, RegistroDto, RestablecerPasswordDto, VerificarCodigoDto } from './dto/auth.dto';
 import { evaluarPassword } from './password';
 
 @ApiTags('Autenticación')
@@ -15,7 +15,7 @@ export class AuthController {
   constructor(private auth: AuthService, private captcha: CaptchaService) {}
 
   @Publico() @Get('captcha')
-  obtenerCaptcha() { return this.captcha.generar(); }
+  obtenerCaptcha() { return this.captcha.obtenerConfig(); }
 
   /** Para mostrar el medidor débil / intermedio / fuerte mientras el usuario escribe */
   @Publico() @Post('fortaleza')
@@ -41,6 +41,9 @@ export class AuthController {
 
   @Publico() @Post('olvide-password')
   olvide(@Body() dto: OlvidePasswordDto) { return this.auth.olvidePassword(dto.email); }
+
+  @Publico() @Post('verificar-codigo')
+  verificar(@Body() dto: VerificarCodigoDto) { return this.auth.verificarCodigo(dto); }
 
   @Publico() @Post('restablecer-password')
   restablecer(@Body() dto: RestablecerPasswordDto) { return this.auth.restablecerPassword(dto); }

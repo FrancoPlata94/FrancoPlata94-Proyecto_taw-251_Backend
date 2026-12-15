@@ -4,17 +4,18 @@ import { useStore, stockDe, dias } from '../store'
 export const estadoLote = f => { const d = dias(f); return d < 0 ? ['Vencido', 'bad'] : d <= 30 ? [`Vence en ${d} d`, 'warn'] : ['Vigente', ''] }
 
 export default function Inventario() {
-  const { s, addLote, notify } = useStore()
+  const { s, addLote } = useStore()
   const activos = s.productos.filter(p => p.activo)
-  const [pid, setPid] = useState(activos[0].id)
-  const [f, setF] = useState({ codigo: '', cant: '', vence: '', proveedorId: s.proveedores[0].id })
+  const [pid, setPid] = useState(activos[0]?.id)
+  const [f, setF] = useState({ codigo: '', cant: '', vence: '', proveedorId: '' })
   const set = k => e => setF({ ...f, [k]: e.target.value })
   const p = s.productos.find(x => x.id === pid)
+  if (!p) return <p className="empty">Primero registre un producto en Productos y categorías.</p>
   const lotes = s.lotes.filter(l => l.pid === pid).sort((a, b) => a.vence.localeCompare(b.vence))
-  const guardar = e => {
+  const guardar = async e => {
     e.preventDefault()
-    addLote(pid, { ...f, cant: +f.cant })
-    setF({ ...f, codigo: '', cant: '', vence: '' }); notify('Entrada registrada')
+    const error = await addLote(pid, f)
+    if (!error) setF({ ...f, codigo: '', cant: '', vence: '' })
   }
   return (
     <>
@@ -34,9 +35,9 @@ export default function Inventario() {
         <form className="card form" onSubmit={guardar}>
           <h3>Registrar entrada</h3>
           <label>Código de lote<input required value={f.codigo} onChange={set('codigo')} /></label>
-          <label>Cantidad<input required type="number" min="1" value={f.cant} onChange={set('cant')} /></label>
-          <label>Fecha de vencimiento<input required type="date" value={f.vence} onChange={set('vence')} /></label>
-          <label>Proveedor<select value={f.proveedorId} onChange={set('proveedorId')}>{s.proveedores.map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}</select></label>
+          <label>Cantidad<input required type="number" min="1" step="1" value={f.cant} onChange={set('cant')} /></label>
+          <label>Fecha de vencimiento<input required type="date" min={new Date().toISOString().slice(0, 10)} value={f.vence} onChange={set('vence')} /></label>
+          <label>Proveedor (opcional)<select value={f.proveedorId} onChange={set('proveedorId')}><option value="">Sin proveedor</option>{s.proveedores.map(v => <option key={v.id} value={v.id}>{v.nombre}</option>)}</select></label>
           <button className="btn">Guardar entrada</button>
         </form>
       </div>

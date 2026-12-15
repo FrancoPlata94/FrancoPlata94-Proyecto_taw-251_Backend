@@ -27,7 +27,7 @@ export class EstadisticasService {
   /** Total vendido por cada uno de los últimos 7 días (incluye días sin ventas) */
   async ventasPorDia() {
     const filas = await this.ventas.createQueryBuilder('v')
-      .select("DATE_FORMAT(v.fecha, '%Y-%m-%d')", 'dia').addSelect('SUM(v.total)', 'total')
+      .select("to_char(v.fecha, 'YYYY-MM-DD')", 'dia').addSelect('SUM(v.total)', 'total')
       .where("v.estado = 'Pagada'").andWhere('DATE(v.fecha) >= :desde', { desde: enDias(-6) })
       .groupBy('dia').getRawMany<{ dia: string; total: string }>();
     const porDia = new Map(filas.map(f => [f.dia, Number(f.total)]));
