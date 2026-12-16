@@ -2,7 +2,7 @@
   "compilerOptions": {
     "module": "commonjs", "target": "ES2021", "outDir": "./dist", "baseUrl": "./",
     "experimentalDecorators": true, "emitDecoratorMetadata": true,
-    "esModuleInterop": true, "strictNullChecks": true, "skipLibCheck": true, "incremental": true
+    "esModuleInterop": true, "strictNullChecks": true, "strictPropertyInitialization": false, "skipLibCheck": true, "incremental": true
   },
   "include": ["src"]
 }
